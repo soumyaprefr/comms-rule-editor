@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rule Engine Management Console</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .sidebar-link.active {
+            background-color: #4f46e5;
+            color: white;
+        }
+        .sidebar-link:not(.active):hover {
+            background-color: #3730a3;
+            color: white;
+        }
+        .k-json-key { color: #9b2c2c; font-weight: bold; }
+        .k-json-string { color: #2d6b3a; }
+        .k-json-number { color: #2c5282; }
+        .k-json-boolean { color: #805ad5; }
+        .k-json-null { color: #718096; }
+
+        .slide-in-right {
+            animation: slideInRight 0.3s ease-out forwards;
+        }
+
+        @keyframes slideInRight {
+            from {
+                transform: translateX(100%);
+            }
+            to {
+                transform: translateX(0);
+            }
+        }
+
+        .slide-out-right {
+            animation: slideOutRight 0.3s ease-in forwards;
+        }
+
+        @keyframes slideOutRight {
+            from {
+                transform: translateX(0);
+            }
+            to {
+                transform: translateX(100%);
+            }
+        }
+        
+        [x-cloak] { display: none !important; }
+        script[type="text/plain"] { display: none; }
+    </style>
+</head>
+<body class="h-full" x-data="ruleEngineApp()" x-init="init()">
+    <div class="flex h-full">
+        <!-- Sidebar Navigation -->
+        <nav class="w-64 bg-indigo-800 text-white flex flex-col p-4">
+            <div class="flex items-center mb-8">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-8 w-8 mr-2"><path d="m15 5 4 4-4 4"/><path d="m9 19-4-4 4-4"/><path d="m12 3-1.5 1.5M12 21l-1.5-1.5M3 12l1.5-1.5M21 12l-1.5 1.5"/></svg>
+                <h1 class="text-xl font-bold">RuleEngine Ops</h1>
+            </div>
+            <ul class="space-y-2">
+                <li><a href="#" @click.prevent="showView('dashboard')" class="sidebar-link flex items-center px-4 py-2 rounded-md transition-colors" :class="{ 'active': currentView === 'dashboard' }"><i data-lucide="layout-dashboard" class="w-5 h-5 mr-3"></i>Dashboard</a></li>
+                <li><a href="#" @click.prevent="showView('rules')" class="sidebar-link flex items-center px-4 py-2 rounded-md transition-colors" :class="{ 'active': currentView === 'rules' }"><i data-lucide="file-cog" class="w-5 h-5 mr-3"></i>Rules</a></li>
+                <li><a href="#" @click.prevent="showView('history')" class="sidebar-link flex items-center px-4 py-2 rounded-md transition-colors" :class="{ 'active': currentView === 'history' }"><i data-lucide="history" class="w-5 h-5 mr-3"></i>Execution History</a></li>
+            </ul>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-8 overflow-y-auto bg-gray-50">
+
+            <!-- Dashboard View -->
+            <div id="dashboard-view" x-show="currentView === 'dashboard'" x-cloak>
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">Ops Dashboard</h2>
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <div class="flex items-center">
+                            <div class="bg-blue-100 text-blue-600 p-3 rounded-full mr-4">
+                                <i data-lucide="file-cog"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">Total Rules</p>
+                                <p class="text-2xl font-bold text-gray-800" x-text="mockData.event_rules.length"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <div class="flex items-center">
+                            <div class="bg-green-100 text-green-600 p-3 rounded-full mr-4">
+                                <i data-lucide="power"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">Active Rules</p>
+                                <p class="text-2xl font-bold text-gray-800" x-text="mockData.event_rules.filter(r => r.active).length"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <div class="flex items-center">
+                            <div class="bg-red-100 text-red-600 p-3 rounded-full mr-4">
+                                <i data-lucide="alert-triangle"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">Errors (24h)</p>
+                                <p class="text-2xl font-bold text-gray-800" x-text="mockData.event_rule_execution_history.filter(h => h.status === 'ERROR').length"></p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                        <div class="flex items-center">
+                            <div class="bg-yellow-100 text-yellow-600 p-3 rounded-full mr-4">
+                                <i data-lucide="shield-alert"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-gray-500">Fallbacks Triggered (24h)</p>
+                                <p class="text-2xl font-bold text-gray-800" x-text="fallbackCount"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <!-- UAT Pilot Spotlight -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-indigo-200">
+                        <h3 class="text-xl font-semibold text-gray-800 mb-1 flex items-center">
+                            <i data-lucide="beaker" class="text-indigo-600 mr-2"></i>UAT Pilot Spotlight: Notification Delivery
+                        </h3>
+                        <p class="text-sm text-gray-500 mb-4">Improving delivery rates for <strong class="font-semibold text-gray-700">'disburseSuccess'</strong> at <strong class="font-semibold text-gray-700">'TataNeu'</strong>.</p>
+                        <div class="grid grid-cols-3 gap-6 text-center">
+                            <div class="bg-gray-50 p-4 rounded-lg">
+                                <p class="text-sm text-gray-500">Before Fallback</p>
+                                <p class="text-4xl font-bold text-red-500 my-2">74%</p>
+                                <p class="text-xs text-gray-400">SMS Delivery Rate</p>
+                            </div>
+                            <div class="flex items-center justify-center">
+                                <i data-lucide="arrow-right-circle" class="text-gray-400 w-10 h-10"></i>
+                            </div>
+                            <div class="bg-green-50 p-4 rounded-lg border border-green-200">
+                                <p class="text-sm text-gray-500">With WA Fallback</p>
+                                <p class="text-4xl font-bold text-green-600 my-2">100%</p>
+                                <p class="text-xs text-gray-400">Overall Delivery Rate</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- System Resilience Spotlight -->
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-teal-200">
+                        <h3 class="text-xl font-semibold text-gray-800 mb-1 flex items-center">
+                            <i data-lucide="shield-check" class="text-teal-600 mr-2"></i>System Resilience: WABA Fallback
+                        </h3>
+                        <p class="text-sm text-gray-500 mb-4">Automatically rerouting failed WhatsApp messages to a secondary provider.</p>
+                        <div class="flex items-center space-x-2 text-sm">
+                            <div class="text-center p-2 bg-gray-50 rounded flex-1">
+                                <p class="font-semibold">1. Primary WABA Fails</p>
+                                <p class="text-xs text-red-500 mt-1">"Something Went Wrong..."</p>
+                            </div>
+                            <i data-lucide="arrow-right" class="text-gray-400 flex-shrink-0"></i>
+                             <div class="text-center p-2 bg-gray-50 rounded flex-1">
+                                <p class="font-semibold">2. Rule Engine Detects</p>
+                                <p class="text-xs text-indigo-500 mt-1">waba_primary_failure</p>
+                            </div>
+                             <i data-lucide="arrow-right" class="text-gray-400 flex-shrink-0"></i>
+                             <div class="text-center p-2 bg-green-50 rounded flex-1">
+                                <p class="font-semibold">3. Reroute & Success</p>
+                                <p class="text-xs text-green-600 mt-1">Sent via Fallback WABA</p>
+                            </div>
+                        </div>
+                    </div>
+                 </div>
+
+
+                <!-- Recent Activity -->
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4">Recent Executions with Errors or Fallbacks</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Timestamp</th>
+                                    <th scope="col" class="px-6 py-3">Rule Name</th>
+                                    <th scope="col" class="px-6 py-3">Status</th>
+                                    <th scope="col" class="px-6 py-3">Details</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="item in recentActivity" :key="item._id">
+                                    <tr class="bg-white border-b hover:bg-gray-50">
+                                        <td class="px-6 py-4" x-text="new Date(item.createdOn).toLocaleString()"></td>
+                                        <td class="px-6 py-4 font-medium text-gray-900" x-text="item.ruleName"></td>
+                                        <td class="px-6 py-4">
+                                            <span class="px-2 py-1 text-xs font-semibold rounded-full" :class="{ 'bg-red-100 text-red-800': item.status === 'ERROR', 'bg-yellow-100 text-yellow-800': isFallback(item) }">
+                                                <span x-text="item.status"></span>
+                                                <span x-show="isFallback(item)"> (Fallback)</span>
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4">
+                                            <a href="#" @click.prevent="viewHistoryDetail(item._id)" class="text-indigo-600 hover:underline">View</a>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rules List View -->
+            <div id="rules-view" x-show="currentView === 'rules'" x-cloak>
+                 <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-3xl font-bold text-gray-800">Rules Management</h2>
+                    <button @click="openRuleEditor()" class="bg-indigo-600 text-white px-4 py-2 rounded-md font-semibold hover:bg-indigo-700 flex items-center">
+                        <i data-lucide="plus" class="w-5 h-5 mr-2"></i>Create New Rule
+                    </button>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <div class="mb-4">
+                        <input type="text" x-model="ruleSearch" placeholder="Search by rule name or description..." class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Status</th>
+                                    <th scope="col" class="px-6 py-3">Rule Name</th>
+                                    <th scope="col" class="px-6 py-3">Description</th>
+                                    <th scope="col" class="px-6 py-3">Rule Type</th>
+                                    <th scope="col" class="px-6 py-3">Last Modified</th>
+                                    <th scope="col" class="px-6 py-3 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="rule in filteredRules" :key="rule._id">
+                                <tr class="bg-white border-b hover:bg-gray-50">
+                                    <td class="px-6 py-4">
+                                        <span class="px-2 py-1 text-xs font-semibold rounded-full" :class="rule.active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'">
+                                            <span x-text="rule.active ? 'Active' : 'Inactive'"></span>
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 font-medium text-gray-900" x-text="rule.ruleName"></td>
+                                    <td class="px-6 py-4" x-text="rule.description"></td>
+                                    <td class="px-6 py-4"><span class="bg-gray-200 text-gray-700 px-2 py-1 rounded-md text-xs font-mono" x-text="rule.ruleType"></span></td>
+                                    <td class="px-6 py-4" x-text="new Date(rule.lastModifiedOn).toLocaleString()"></td>
+                                    <td class="px-6 py-4 flex items-center justify-center space-x-2">
+                                        <button @click="openRuleEditor(rule._id)" class="p-2 text-gray-500 hover:bg-gray-100 rounded-md"><i data-lucide="edit-2" class="w-4 h-4"></i></button>
+                                        <button @click="viewHistoryForRule(rule.ruleName)" class="p-2 text-gray-500 hover:bg-gray-100 rounded-md"><i data-lucide="history" class="w-4 h-4"></i></button>
+                                        <button class="p-2 text-gray-500 hover:bg-gray-100 rounded-md"><i data-lucide="copy" class="w-4 h-4"></i></button>
+                                        <button @click="toggleRuleStatus(rule._id)" class="p-2 rounded-md" :class="rule.active ? 'text-red-500 hover:bg-red-50' : 'text-green-500 hover:bg-green-50'"><i :data-lucide="rule.active ? 'power-off' : 'power'" class="w-4 h-4"></i></button>
+                                    </td>
+                                </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Execution History View -->
+            <div id="history-view" x-show="currentView === 'history'" x-cloak>
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">Execution History</h2>
+                 <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
+                    <!-- Filters -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-4">
+                        <input type="text" x-model="historyFilters.ruleName" placeholder="Filter by rule name..." class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <select x-model="historyFilters.status" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">All Statuses</option>
+                            <option value="SUCCESS">Success</option>
+                            <option value="FAILED">Failed</option>
+                            <option value="ERROR">Error</option>
+                            <option value="TIMEOUT">Timeout</option>
+                        </select>
+                        <input type="date" x-model="historyFilters.date" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                         <div class="flex items-center justify-end">
+                            <label for="fallback-toggle" class="mr-2 text-sm font-medium text-gray-700">Show Fallbacks Only</label>
+                            <input type="checkbox" id="fallback-toggle" x-model="historyFilters.showFallbacksOnly" class="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <!-- Table -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left text-gray-500">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3">Timestamp</th>
+                                    <th scope="col" class="px-6 py-3">Rule Name</th>
+                                    <th scope="col" class="px-6 py-3">Status</th>
+                                    <th scope="col" class="px-6 py-3">Result</th>
+                                    <th scope="col" class="px-6 py-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template x-for="item in filteredHistory" :key="item._id">
+                                    <tr class="bg-white border-b hover:bg-gray-50">
+                                        <td class="px-6 py-4" x-text="new Date(item.createdOn).toLocaleString()"></td>
+                                        <td class="px-6 py-4 font-medium text-gray-900" x-text="item.ruleName"></td>
+                                        <td class="px-6 py-4">
+                                            <span class="px-2 py-1 text-xs font-semibold rounded-full" :class="{ 'bg-green-100 text-green-800': item.status === 'SUCCESS', 'bg-red-100 text-red-800': item.status === 'ERROR', 'bg-yellow-100 text-yellow-800': item.status === 'FAILED', 'bg-purple-100 text-purple-800': item.status === 'TIMEOUT', 'ring-2 ring-yellow-400': isFallback(item) }" x-text="item.status"></span>
+                                        </td>
+                                        <td class="px-6 py-4" x-html="item.executionResult ? '<i class=\'text-green-500\' data-lucide=\'check-circle\'></i>' : '<i class=\'text-red-500\' data-lucide=\'x-circle\'></i>'"></td>
+                                        <td class="px-6 py-4">
+                                            <button @click.prevent="viewHistoryDetail(item._id)" class="text-indigo-600 hover:underline">View Details</button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                 </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Rule Editor Slide-over Panel -->
+    <div x-show="isEditorOpen" class="fixed inset-0 overflow-hidden z-10" aria-labelledby="slide-over-title" role="dialog" aria-modal="true" x-cloak>
+        <div class="absolute inset-0 overflow-hidden">
+            <div x-show="isEditorOpen" x-transition:enter="ease-in-out duration-500" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="ease-in-out duration-500" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="isEditorOpen = false" aria-hidden="true"></div>
+            <div class="fixed inset-y-0 right-0 pl-10 max-w-full flex">
+                <div x-show="isEditorOpen" x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full" class="w-screen max-w-4xl">
+                    <div class="h-full flex flex-col bg-white shadow-xl">
+                        <div class="py-6 px-4 bg-indigo-700 sm:px-6">
+                            <div class="flex items-center justify-between">
+                                <h2 class="text-lg font-medium text-white" id="slide-over-title" x-text="editorRule._id ? 'Edit Rule' : 'Create New Rule'"></h2>
+                                <div class="ml-3 h-7 flex items-center">
+                                    <button type="button" class="bg-indigo-700 rounded-md text-indigo-200 hover:text-white focus:outline-none focus:ring-2 focus:ring-white" @click="closeRuleEditor()">
+                                        <span class="sr-only">Close panel</span>
+                                        <i data-lucide="x" class="h-6 w-6"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mt-1">
+                                <p class="text-sm text-indigo-300" x-text="editorRule.ruleName || 'Define a new rule for the engine.'"></p>
+                            </div>
+                        </div>
+                        <div class="relative flex-1 py-6 px-4 sm:px-6 overflow-y-auto">
+                            <!-- Rule Details -->
+                            <div class="space-y-4">
+                                <h3 class="font-semibold text-gray-800 text-lg border-b pb-2">1. Rule Details</h3>
+                                <div class="flex items-center justify-between">
+                                    <label for="rule-active" class="block text-sm font-medium text-gray-700">Rule Active</label>
+                                    <input type="checkbox" id="rule-active" x-model="editorRule.active" class="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                                </div>
+                                <div>
+                                    <label for="rule-name" class="block text-sm font-medium text-gray-700">Rule Name</label>
+                                    <input type="text" id="rule-name" x-model="editorRule.ruleName" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" placeholder="e.g., premium_user_segmentation">
+                                </div>
+                                <div>
+                                    <label for="rule-description" class="block text-sm font-medium text-gray-700">Description</label>
+                                    <textarea id="rule-description" x-model="editorRule.description" rows="2" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" placeholder="Describe the rule's purpose"></textarea>
+                                </div>
+                                <div>
+                                    <label for="rule-type" class="block text-sm font-medium text-gray-700">Rule Type</label>
+                                    <select id="rule-type" x-model="editorRule.ruleType" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                                        <option>mvel</option>
+                                        <option>drools</option>
+                                        <option>spel</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Conditions -->
+                            <div class="mt-8">
+                                <h3 class="font-semibold text-gray-800 text-lg border-b pb-2">2. Conditions</h3>
+                                <div class="space-y-4 mt-4">
+                                    <template x-for="(rule, index) in editorRule.rules" :key="index">
+                                        <div class="bg-gray-50 border border-gray-200 p-4 rounded-md">
+                                            <div class="flex justify-between items-center mb-4">
+                                                <div class="flex items-center">
+                                                    <span class="font-bold text-gray-600 mr-2">Priority:</span>
+                                                    <input type="number" x-model.number="rule.priority" class="w-20 text-center px-2 py-1 border border-gray-300 rounded-md">
+                                                </div>
+                                                <button @click="editorRule.rules.splice(index, 1)" class="text-red-500 hover:text-red-700"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+                                            </div>
+                                            
+                                            <!-- Visual Rule Builder -->
+                                            <div class="space-y-3">
+                                                <label class="block text-sm font-medium text-gray-700">Condition Logic</label>
+                                                <template x-for="(group, groupIndex) in rule.conditionGroups" :key="groupIndex">
+                                                    <div class="border border-gray-300 bg-white rounded-lg p-3">
+                                                        <template x-for="(condition, condIndex) in group" :key="condIndex">
+                                                            <div>
+                                                                <div class="flex items-center space-x-2">
+                                                                    <input type="text" x-model="condition.field" placeholder="Field (e.g., user.age)" class="w-1/3 px-2 py-1.5 border border-gray-300 rounded-md text-sm">
+                                                                    <select x-model="condition.operator" class="w-1/4 px-2 py-1.5 border border-gray-300 rounded-md text-sm">
+                                                                        <option value=">"> > (greater than)</option>
+                                                                        <option value="<"> < (less than)</option>
+                                                                        <option value=">=">>= (greater/equal)</option>
+                                                                        <option value="<="><= (less/equal)</option>
+                                                                        <option value="==">== (equals)</option>
+                                                                        <option value="!=">!= (not equals)</option>
+                                                                        <option value="IN">IN</option>
+                                                                        <option value="contains">contains</option>
+                                                                    </select>
+                                                                    <input type="text" x-model="condition.value" placeholder="Value" class="flex-1 px-2 py-1.5 border border-gray-300 rounded-md text-sm">
+                                                                    <button @click="removeCondition(index, groupIndex, condIndex)" class="p-2 text-gray-400 hover:text-red-500 rounded-md"><i data-lucide="x-circle" class="w-4 h-4"></i></button>
+                                                                </div>
+                                                                <div x-show="condIndex < group.length - 1" class="my-2 ml-4 text-xs font-bold text-gray-500">AND</div>
+                                                            </div>
+                                                        </template>
+                                                        <button @click="addConditionToGroup(index, groupIndex)" class="mt-2 text-sm text-indigo-600 font-semibold hover:text-indigo-800 flex items-center">
+                                                            <i data-lucide="plus" class="w-4 h-4 mr-1"></i> Add Condition (AND)
+                                                        </button>
+                                                    </div>
+                                                    <div x-show="groupIndex < rule.conditionGroups.length - 1" class="my-2 text-center text-sm font-bold text-gray-500">OR</div>
+                                                </template>
+                                                <button @click="addConditionGroup(index)" class="w-full text-center bg-gray-200 text-gray-700 py-1.5 rounded-md text-sm font-semibold hover:bg-gray-300 flex items-center justify-center">
+                                                    <i data-lucide="plus-circle" class="w-4 h-4 mr-2"></i> Add Condition Group (OR)
+                                                </button>
+                                            </div>
+                                            
+                                            <!-- Output parameters -->
+                                            <div class="mt-4 border-t pt-4">
+                                                <label class="block text-sm font-medium text-gray-700 mb-2">Output Parameters</label>
+                                                <div class="space-y-2">
+                                                    <template x-for="(param, paramIndex) in rule.outputParamsArray" :key="paramIndex">
+                                                        <div class="flex items-center space-x-2">
+                                                            <input type="text" x-model="param.key" placeholder="Key" class="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm">
+                                                            <input type="text" x-model="param.value" placeholder="Value" class="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm">
+                                                            <button @click="rule.outputParamsArray.splice(paramIndex, 1)" class="p-2 text-red-500 hover:bg-red-50 rounded-md"><i data-lucide="x" class="w-4 h-4"></i></button>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                                <button @click="rule.outputParamsArray.push({key: '', value: ''})" class="mt-2 text-sm text-indigo-600 font-semibold hover:text-indigo-800 flex items-center">
+                                                    <i data-lucide="plus-circle" class="w-4 h-4 mr-1"></i> Add Parameter
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                                <button @click="addRuleBlock()" class="mt-4 w-full text-center bg-gray-100 text-gray-600 py-2 rounded-md font-semibold hover:bg-gray-200 flex items-center justify-center">
+                                    <i data-lucide="plus" class="w-5 h-5 mr-2"></i>Add Rule Block
+                                </button>
+                            </div>
+                            
+                            <!-- Fallback -->
+                            <div class="mt-8">
+                                <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-md">
+                                    <h3 class="font-bold text-yellow-800 text-lg flex items-center"><i data-lucide="shield-alert" class="w-5 h-5 mr-2"></i>3. Fallback / Default Value</h3>
+                                    <p class="text-sm text-yellow-700 mt-1">This will be returned if none of the conditions above are met.</p>
+                                    <div class="mt-4">
+                                        <label class="block text-sm font-medium text-gray-700 mb-2">Default Parameters</label>
+                                        <div class="space-y-2">
+                                            <template x-for="(param, paramIndex) in editorRule.defaultValueArray" :key="paramIndex">
+                                                <div class="flex items-center space-x-2">
+                                                    <input type="text" x-model="param.key" placeholder="Key" class="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm">
+                                                    <input type="text" x-model="param.value" placeholder="Value" class="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm text-sm">
+                                                    <button @click="editorRule.defaultValueArray.splice(paramIndex, 1)" class="p-2 text-red-500 hover:bg-red-50 rounded-md"><i data-lucide="x" class="w-4 h-4"></i></button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                         <button @click="editorRule.defaultValueArray.push({key: '', value: ''})" class="mt-2 text-sm text-indigo-600 font-semibold hover:text-indigo-800 flex items-center">
+                                            <i data-lucide="plus-circle" class="w-4 h-4 mr-1"></i> Add Parameter
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                        <div class="flex-shrink-0 px-4 py-4 border-t border-gray-200 flex justify-end">
+                            <button type="button" class="bg-white py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" @click="closeRuleEditor()">Cancel</button>
+                            <button type="submit" class="ml-4 inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500" @click="saveRule()">Save Rule</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- History Detail Modal -->
+    <div x-show="isHistoryDetailOpen" class="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true" x-cloak>
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div x-show="isHistoryDetailOpen" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" @click="isHistoryDetailOpen = false" aria-hidden="true"></div>
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div x-show="isHistoryDetailOpen" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100" x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" class="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full">
+                <div class="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <div class="sm:flex sm:items-start">
+                        <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-blue-100 sm:mx-0 sm:h-10 sm:w-10">
+                            <i data-lucide="history" class="h-6 w-6 text-blue-600"></i>
+                        </div>
+                        <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                            <h3 class="text-lg leading-6 font-medium text-gray-900" id="modal-title">Execution Details</h3>
+                            <div class="mt-2 text-sm text-gray-500">
+                                <p><strong>Rule Name:</strong> <span x-text="historyDetail.ruleName"></span></p>
+                                <p><strong>Execution ID:</strong> <span x-text="historyDetail._id"></span></p>
+                                <p><strong>Timestamp:</strong> <span x-text="new Date(historyDetail.createdOn).toLocaleString()"></span></p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Input Data -->
+                        <div>
+                            <h4 class="font-semibold text-gray-800 mb-2">Input Data</h4>
+                            <pre class="bg-gray-100 p-4 rounded-md text-xs overflow-auto max-h-80"><code x-html="prettyPrintJson(historyDetail.inputData)"></code></pre>
+                        </div>
+                        <!-- Output Data -->
+                        <div>
+                            <h4 class="font-semibold text-gray-800 mb-2">Output Data</h4>
+                             <div x-show="isFallback(historyDetail)" class="bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm p-2 rounded-md mb-2 flex items-center">
+                                <i data-lucide="shield-alert" class="w-4 h-4 mr-2"></i>
+                                Fallback value was returned.
+                            </div>
+                            <pre class="bg-gray-100 p-4 rounded-md text-xs overflow-auto max-h-80"><code x-html="prettyPrintJson(historyDetail.outputData)"></code></pre>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6" x-show="historyDetail.errorMessage">
+                        <h4 class="font-semibold text-red-800 mb-2">Error Message</h4>
+                        <pre class="bg-red-50 text-red-700 p-4 rounded-md text-xs overflow-auto"><code x-text="historyDetail.errorMessage"></code></pre>
+                    </div>
+
+                </div>
+                <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                    <button type="button" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm" @click="isHistoryDetailOpen = false">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Mock data defined in a script tag -->
+    <script id="mock-data" type="text/plain">
+    {
+      "event_rules": [
+        {
+            "_id": "waba-fallback-rule-1",
+            "description": "Reroutes WhatsApp messages to a secondary WABA if the primary fails with 'Something Went Wrong and Not Sent'",
+            "ruleName": "waba_primary_failure_fallback",
+            "ruleType": "spel",
+            "rules": [
+                { 
+                    "condition": "deliveryStatus.errorDetails == 'Something Went Wrong and Not Sent'",
+                    "priority": 1,
+                    "outputParams": {
+                        "rerouteTo": "waba-fallback-1",
+                        "reason": "Primary WABA Failure"
+                    }
+                }
+            ],
+            "defaultValue": {},
+            "outputFormatId": "format_002",
+            "active": true,
+            "metadata": { "service": "messaging-gateway" },
+            "createdOn": "2025-10-08T14:00:00.000Z",
+            "createdBy": "ops-user@company.com",
+            "lastModifiedOn": "2025-10-08T14:00:00.000Z",
+            "updatedBy": "ops-user@company.com"
+        },
+        {
+            "_id": "998cfeedd8b3653c142g59a5",
+            "description": "Fallback to WhatsApp for undelivered disburseSuccess SMS for TataNeu (495)",
+            "ruleName": "sms_fallback_disburseSuccess_tataNeu",
+            "ruleType": "spel",
+            "rules": [
+                { 
+                    "condition": "(Status IN ['Undelivered'] && parentConfigTag == 'sms' && data.eventName IN ['disburseSuccess'] && data.tenantId IN ['495'])", 
+                    "priority": 5, 
+                    "outputParams": { 
+                        "fallbackConfigTag": "whatsapp-2",
+                        "priority": "5"
+                    } 
+                }
+            ],
+            "defaultValue": {},
+            "outputFormatId": "format_002", 
+            "active": true, 
+            "metadata": { "service": "events", "jira": "MPMW-14891" },
+            "createdOn": "2025-07-10T11:00:00.000Z", 
+            "createdBy": "uat-user@company.com",
+            "lastModifiedOn": "2025-07-11T15:00:00.000Z", 
+            "updatedBy": "ops-user@company.com"
+        },
+        {
+            "_id": "6609f902f9c2542b031f36d2",
+            "description": "Customer segmentation rule for premium users",
+            "ruleName": "premium_user_segmentation",
+            "ruleType": "mvel",
+            "rules": [
+                { "condition": "user.totalSpent > 10000 && user.accountAge > 365", "priority": 1, "outputParams": { "segment": "premium", "discountEligible": true, "premiumAccess": true } },
+                { "condition": "user.totalSpent > 5000", "priority": 2, "outputParams": { "segment": "gold", "discountEligible": true, "premiumAccess": false } }
+            ],
+            "defaultValue": { "segment": "standard", "discountEligible": false, "premiumAccess": false },
+            "outputFormatId": "format_001", "active": true, "metadata": { "category": "user_segmentation", "version": "1.0" },
+            "createdOn": "2025-10-01T12:00:02.924Z", "createdBy": "admin@company.com",
+            "lastModifiedOn": "2025-10-08T09:30:15.112Z", "updatedBy": "ops-user@company.com"
+        }
+      ],
+      "event_rule_execution_history": [
+        {
+            "_id": "exec_6_waba",
+            "ruleId": "waba-fallback-rule-1",
+            "ruleName": "waba_primary_failure_fallback",
+            "executionResult": true,
+            "inputData": { "deliveryStatus": { "errorDetails": "Something Went Wrong and Not Sent" }, "templateName": "loan_welcome_kit", "primaryWABA": "primary_waba_main" },
+            "outputData": { "rerouteTo": "waba-fallback-1", "reason": "Primary WABA Failure" },
+            "status": "SUCCESS", "errorMessage": null,
+            "createdOn": "2025-10-08T19:12:34.000Z"
+        },
+        {
+            "_id": "exec_5_uat", 
+            "ruleId": "998cfeedd8b3653c142g59a5", 
+            "ruleName": "sms_fallback_disburseSuccess_tataNeu",
+            "executionResult": true, 
+            "inputData": { "Status": "Undelivered", "parentConfigTag": "sms", "data": { "eventName": "disburseSuccess", "tenantId": "495", "cvLan": "XXX123" } },
+            "outputData": { "fallbackConfigTag": "whatsapp-2", "priority": 5 },
+            "status": "SUCCESS", "errorMessage": null, 
+            "createdOn": "2025-10-08T18:05:00.000Z"
+        },
+        {
+            "_id": "exec_1", "ruleId": "6609f902f9c2542b031f36d2", "ruleName": "premium_user_segmentation",
+            "executionResult": true, "inputData": { "user": { "totalSpent": 15000, "accountAge": 400 } },
+            "outputData": { "segment": "premium", "discountEligible": true, "premiumAccess": true },
+            "status": "SUCCESS", "errorMessage": null, "createdOn": "2025-10-08T16:45:10.000Z"
+        },
+        {
+            "_id": "exec_4", "ruleId": "waba-fallback-rule-1",
+            "executionResult": false, "inputData": { "deliveryStatus": { "errorDetails": "Network Timeout" } },
+            "outputData": null, "status": "ERROR", "errorMessage": "Rule condition not met",
+            "createdOn": "2025-10-08T15:10:00.000Z"
+        }
+      ]
+    }
+    </script>
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <script>
+    function ruleEngineApp() {
+        return {
+            currentView: 'dashboard',
+            mockData: {},
+            ruleSearch: '',
+            historyFilters: { ruleName: '', status: '', date: '', showFallbacksOnly: false },
+            isEditorOpen: false,
+            editorRule: {},
+            isHistoryDetailOpen: false,
+            historyDetail: {},
+            fallbackCount: 0,
+            recentActivity: [],
+
+            init() {
+                this.mockData = JSON.parse(document.getElementById('mock-data').textContent);
+                lucide.createIcons();
+                this.calculateDashboardStats();
+            },
+            
+            calculateDashboardStats() {
+                this.fallbackCount = this.mockData.event_rule_execution_history.filter(h => this.isFallback(h)).length;
+                this.recentActivity = this.mockData.event_rule_execution_history
+                    .filter(h => h.status === 'ERROR' || this.isFallback(h))
+                    .sort((a, b) => new Date(b.createdOn) - new Date(a.createdOn))
+                    .slice(0, 5);
+            },
+
+            showView(view) {
+                this.currentView = view;
+                this.$nextTick(() => lucide.createIcons());
+            },
+
+            get filteredRules() {
+                if (!this.ruleSearch) {
+                    this.mockData.event_rules.sort((a, b) => new Date(b.lastModifiedOn) - new Date(a.lastModifiedOn));
+                    return this.mockData.event_rules;
+                }
+                const search = this.ruleSearch.toLowerCase();
+                return this.mockData.event_rules.filter(rule => 
+                    rule.ruleName.toLowerCase().includes(search) || 
+                    rule.description.toLowerCase().includes(search)
+                );
+            },
+            
+            get filteredHistory() {
+                return this.mockData.event_rule_execution_history.filter(item => {
+                    const ruleNameMatch = this.historyFilters.ruleName ? item.ruleName.toLowerCase().includes(this.historyFilters.ruleName.toLowerCase()) : true;
+                    const statusMatch = this.historyFilters.status ? item.status === this.historyFilters.status : true;
+                    const dateMatch = this.historyFilters.date ? new Date(item.createdOn).toDateString() === new Date(this.historyFilters.date).toDateString() : true;
+                    const fallbackMatch = this.historyFilters.showFallbacksOnly ? this.isFallback(item) : true;
+                    return ruleNameMatch && statusMatch && dateMatch && fallbackMatch;
+                }).sort((a,b) => new Date(b.createdOn) - new Date(a.createdOn));
+            },
+            
+            isFallback(historyItem) {
+                if (!historyItem || !historyItem.ruleId || !historyItem.outputData) return false;
+                const rule = this.mockData.event_rules.find(r => r._id === historyItem.ruleId);
+                if (!rule) return false;
+
+                // Check for fallback-specific keys in the output
+                if (historyItem.outputData.fallbackConfigTag || historyItem.outputData.rerouteTo) return true;
+
+                // Or if its output matches the rule's defaultValue and defaultValue is not empty
+                const hasDefaultValue = rule.defaultValue && Object.keys(rule.defaultValue).length > 0;
+                if (hasDefaultValue && JSON.stringify(historyItem.outputData) === JSON.stringify(rule.defaultValue)) {
+                    return true;
+                }
+                return false;
+            },
+            
+            toggleRuleStatus(ruleId) {
+                const rule = this.mockData.event_rules.find(r => r._id === ruleId);
+                if (rule) {
+                    rule.active = !rule.active;
+                    rule.lastModifiedOn = new Date().toISOString();
+                }
+            },
+            
+            viewHistoryForRule(ruleName) {
+                this.historyFilters.ruleName = ruleName;
+                this.showView('history');
+            },
+
+            // Editor methods
+            openRuleEditor(ruleId = null) {
+                if (ruleId) {
+                    const originalRule = this.mockData.event_rules.find(r => r._id === ruleId);
+                    this.editorRule = JSON.parse(JSON.stringify(originalRule));
+                    this.editorRule.defaultValueArray = Object.entries(this.editorRule.defaultValue || {}).map(([key, value]) => ({ key, value: String(value) }));
+                    this.editorRule.rules.forEach(r => {
+                        r.outputParamsArray = Object.entries(r.outputParams || {}).map(([key, value]) => ({ key, value: String(value) }));
+                        r.conditionGroups = this.parseConditionString(r.condition);
+                    });
+                } else {
+                    this.editorRule = {
+                        _id: null, ruleName: '', description: '', ruleType: 'mvel', active: true,
+                        rules: [],
+                        defaultValueArray: []
+                    };
+                }
+                this.isEditorOpen = true;
+            },
+            closeRuleEditor() {
+                this.isEditorOpen = false;
+                this.editorRule = {};
+            },
+            addRuleBlock() {
+                this.editorRule.rules.push({
+                    priority: (this.editorRule.rules.length + 1) * 10,
+                    condition: '',
+                    conditionGroups: [[{ field: '', operator: '==', value: '' }]],
+                    outputParamsArray: []
+                });
+            },
+            addConditionGroup(ruleIndex) {
+                this.editorRule.rules[ruleIndex].conditionGroups.push([{ field: '', operator: '==', value: '' }]);
+            },
+            addConditionToGroup(ruleIndex, groupIndex) {
+                this.editorRule.rules[ruleIndex].conditionGroups[groupIndex].push({ field: '', operator: '==', value: '' });
+            },
+            removeCondition(ruleIndex, groupIndex, condIndex) {
+                const group = this.editorRule.rules[ruleIndex].conditionGroups[groupIndex];
+                if (group.length > 1) {
+                    group.splice(condIndex, 1);
+                } else if (this.editorRule.rules[ruleIndex].conditionGroups.length > 1) {
+                    this.editorRule.rules[ruleIndex].conditionGroups.splice(groupIndex, 1);
+                }
+            },
+
+            saveRule() {
+                const ruleToSave = JSON.parse(JSON.stringify(this.editorRule));
+                ruleToSave.defaultValue = ruleToSave.defaultValueArray.reduce((obj, item) => {
+                    if (item.key) obj[item.key] = this.autoParseValue(item.value);
+                    return obj;
+                }, {});
+                delete ruleToSave.defaultValueArray;
+
+                ruleToSave.rules.forEach(r => {
+                    r.outputParams = r.outputParamsArray.reduce((obj, item) => {
+                        if (item.key) obj[item.key] = this.autoParseValue(item.value);
+                        return obj;
+                    }, {});
+                    r.condition = this.buildConditionString(r.conditionGroups);
+                    delete r.outputParamsArray;
+                    delete r.conditionGroups;
+                });
+
+                if (ruleToSave._id) {
+                    const index = this.mockData.event_rules.findIndex(r => r._id === ruleToSave._id);
+                    ruleToSave.lastModifiedOn = new Date().toISOString();
+                    this.mockData.event_rules[index] = ruleToSave;
+                } else {
+                    ruleToSave._id = `new_rule_${Date.now()}`;
+                    ruleToSave.createdOn = new Date().toISOString();
+                    ruleToSave.lastModifiedOn = new Date().toISOString();
+                    this.mockData.event_rules.push(ruleToSave);
+                }
+                this.closeRuleEditor();
+            },
+            
+            // History detail methods
+            viewHistoryDetail(historyId) {
+                this.historyDetail = this.mockData.event_rule_execution_history.find(h => h._id === historyId) || {};
+                this.isHistoryDetailOpen = true;
+            },
+            
+            // --- Visual Builder Logic ---
+            parseConditionString(str) {
+                if (!str || typeof str !== 'string') return [[{ field: '', operator: '==', value: '' }]];
+                const orGroups = str.split('||').map(s => s.trim().replace(/^\(|\)$/g, ''));
+                return orGroups.map(groupStr => {
+                    const andConditions = groupStr.split('&&').map(s => s.trim());
+                    return andConditions.map(condStr => {
+                        const match = condStr.match(/^(\S+)\s+(IN)\s+\[(.*)\]$/) || condStr.match(/^(\S+)\s*([<>=!]{1,2}|contains)\s*(.*)$/);
+                        if (match) {
+                            let value = match[3];
+                            if (match[2] !== 'IN') {
+                                value = value.replace(/^['"]|['"]$/g, '');
+                            }
+                            return { field: match[1], operator: match[2], value: value };
+                        }
+                        return { field: '', operator: '==', value: '' };
+                    });
+                });
+            },
+            buildConditionString(groups) {
+                const orParts = groups.map(group => {
+                    const andParts = group.map(cond => {
+                        if (!cond.field || !cond.operator) return '';
+                        let value = cond.value;
+                        if (cond.operator === 'IN') {
+                            return `${cond.field} IN [${value}]`;
+                        }
+                        if (isNaN(value) && value !== 'true' && value !== 'false') {
+                           value = `'${value}'`;
+                        }
+                        return `${cond.field} ${cond.operator} ${value}`;
+                    }).filter(Boolean);
+                    
+                    if (andParts.length > 1) return `(${andParts.join(' && ')})`;
+                    return andParts.join('');
+                }).filter(Boolean);
+                return orParts.join(' || ');
+            },
+            autoParseValue(val) {
+                if (val === 'true') return true;
+                if (val === 'false') return false;
+                if (!isNaN(val) && val.trim() !== '' && !val.startsWith('0') && !val.includes('.')) return parseInt(val);
+                if (!isNaN(val) && val.trim() !== '') return parseFloat(val);
+                return val;
+            },
+            // --- End Visual Builder Logic ---
+
+            prettyPrintJson(jsonObj) {
+                if (jsonObj === null || typeof jsonObj !== 'object') {
+                    return jsonObj;
+                }
+                let jsonStr = JSON.stringify(jsonObj, null, 2);
+                jsonStr = jsonStr.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                return jsonStr.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+                    let cls = 'k-json-number';
+                    if (/^"/.test(match)) {
+                        if (/:$/.test(match)) {
+                            cls = 'k-json-key';
+                        } else {
+                            cls = 'k-json-string';
+                        }
+                    } else if (/true|false/.test(match)) {
+                        cls = 'k-json-boolean';
+                    } else if (/null/.test(match)) {
+                        cls = 'k-json-null';
+                    }
+                    return '<span class="' + cls + '">' + match + '</span>';
+                });
+            }
+        }
+    }
+    </script>
+</body>
+</html>
+
